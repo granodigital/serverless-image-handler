@@ -5,6 +5,7 @@ import { Template } from "aws-cdk-lib/assertions";
 import { App } from "aws-cdk-lib";
 
 import { ServerlessImageHandlerStack } from "../lib/serverless-image-stack";
+import { GRANO_STACK_PROPS } from "../lib/grano-stack-props";
 
 const SUPPORTED_RUNTIMES = ["nodejs24.x", "python3.13"];
 const TEST_CUSTOM_DOMAIN = "thumb.example.com";
@@ -81,6 +82,40 @@ describe("ServerlessImageHandlerStack", () => {
 
     expect(config.Aliases).toEqual([TEST_CUSTOM_DOMAIN]);
     expect(config.ViewerCertificate.AcmCertificateArn).toEqual(TEST_CERTIFICATE_ARN);
+  });
+
+  test("Grano customization: stack keeps its deployed name and termination protection", () => {
+    const granoStack = new ServerlessImageHandlerStack(app, "GranoStack", {
+      ...GRANO_STACK_PROPS,
+      solutionId: "S0ABC",
+      solutionName: "dit",
+      solutionVersion: "v7.0.1",
+    });
+
+    expect(granoStack.stackName).toEqual("grano-serverless-image-handler-2");
+    expect(granoStack.terminationProtection).toBe(true);
+  });
+
+  test("Grano customization: anonymous usage and the CloudWatch dashboard are off", () => {
+    expect(template.toJSON().Mappings.Solution.Config).toMatchObject({
+      AnonymousUsage: "No",
+      DeployCloudWatchDashboard: "No",
+    });
+  });
+
+  test("Grano customization: image handler Lambda has the cost center tags", () => {
+    const imageHandlers = Object.entries(template.findResources("AWS::Lambda::Function"))
+      .filter(([id]) => id.includes("ImageHandlerLambdaFunction"))
+      .map(([, resource]) => resource);
+    expect(imageHandlers).toHaveLength(1);
+
+    expect(imageHandlers[0].Properties.Tags).toEqual(
+      expect.arrayContaining([
+        { Key: "cost_center", Value: "8330 ecomm" },
+        { Key: "project", Value: "ecom" },
+        { Key: "environment", Value: "production" },
+      ])
+    );
   });
 
   test("Grano customization: serves SVGs directly from each source bucket", () => {
