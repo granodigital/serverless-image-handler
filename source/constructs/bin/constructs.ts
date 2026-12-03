@@ -3,6 +3,7 @@
 
 import { App, DefaultStackSynthesizer } from "aws-cdk-lib";
 import { ServerlessImageHandlerStack } from "../lib/serverless-image-stack";
+import { GRANO_STACK_PROPS } from "../lib/grano-stack-props";
 import { ManagementStack, ManagementStackProps } from "../lib/v8/stacks";
 
 // CDK and default deployment
@@ -35,8 +36,7 @@ const description = `(${solutionId}) - ${solutionDisplayName}. Version ${solutio
 new ServerlessImageHandlerStack(app, "v7-Stack", {
   synthesizer,
   description,
-  terminationProtection: true,
-  stackName: "grano-serverless-image-handler-2",
+  ...GRANO_STACK_PROPS,
   solutionId,
   solutionVersion,
   solutionName,
