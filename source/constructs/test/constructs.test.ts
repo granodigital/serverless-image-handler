@@ -1,7 +1,9 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Template } from "aws-cdk-lib/assertions";
+import { readFileSync } from "fs";
+import * as path from "path";
+import { Match, Template } from "aws-cdk-lib/assertions";
 import { App } from "aws-cdk-lib";
 
 import { ServerlessImageHandlerStack } from "../lib/serverless-image-stack";
@@ -168,6 +170,22 @@ describe("ServerlessImageHandlerStack", () => {
     for (const behavior of behaviors) {
       expect(behavior.ResponseHeadersPolicyId).toEqual({ Ref: policyId });
     }
+  });
+
+  test("Grano customization: image handler bundle has the sharp version from the lockfile", () => {
+    const imageHandlerDir = path.join(__dirname, "../../image-handler");
+    const lock = JSON.parse(readFileSync(path.join(imageHandlerDir, "package-lock.json"), "utf-8"));
+    const lockedVersion = lock.packages["node_modules/sharp"].version;
+
+    const functions = template.findResources("AWS::Lambda::Function", {
+      Properties: { Handler: "index.handler", Description: Match.stringLikeRegexp("Performs image edits") },
+    });
+    const [imageHandler, ...others] = Object.values(functions);
+    expect(others).toHaveLength(0);
+    const assetHash = imageHandler.Properties.Code.S3Key.replace(/\.zip$/, "");
+    const bundledSharp = path.join(app.outdir, `asset.${assetHash}`, "node_modules/sharp/package.json");
+
+    expect(JSON.parse(readFileSync(bundledSharp, "utf-8")).version).toBe(lockedVersion);
   });
 
   test("All Lambda functions should use supported runtimes", () => {

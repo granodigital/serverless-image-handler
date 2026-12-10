@@ -27,6 +27,7 @@ import { Bucket, IBucket } from "aws-cdk-lib/aws-s3";
 import { ArnFormat, Aspects, Aws, CfnCondition, CfnResource, Duration, Fn, Stack } from "aws-cdk-lib";
 import { Construct } from "constructs";
 import { addCfnSuppressRules } from "../../utils/utils";
+import { getLockedVersion } from "../../utils/locked-version";
 import { SolutionConstructProps } from "../types";
 import { ApiGatewayArchitecture } from "./api-gateway-architecture";
 import { S3ObjectLambdaArchitecture } from "./s3-object-lambda-architecture";
@@ -104,6 +105,10 @@ export class BackEnd extends Construct {
     ]);
     imageHandlerLambdaFunctionRole.attachInlinePolicy(imageHandlerLambdaFunctionRolePolicy);
 
+    // Grano customization: install the sharp version from the lockfile, not the newest one in the registry.
+    const imageHandlerLockFilePath = path.join(__dirname, "../../../image-handler/package-lock.json");
+    const sharpVersion = getLockedVersion(imageHandlerLockFilePath, "sharp");
+
     const imageHandlerLambdaFunction = new NodejsFunction(this, "ImageHandlerLambdaFunction", {
       description: `${props.solutionName} (${props.solutionVersion}): Performs image edits and manipulations`,
       memorySize: 1024,
@@ -150,7 +155,7 @@ export class BackEnd extends Construct {
             // the asset. npm 10.4.0+ --libc=glibc is needed for the platform-specific deps to be
             // installed when cross-compiling sharp from mac to linux.
             return [
-              `cd ${outputDir} && rm -rf node_modules/sharp node_modules/@img package-lock.json && npm install --include=optional --cpu=x64 --os=linux --libc=glibc sharp`,
+              `cd ${outputDir} && rm -rf node_modules/sharp node_modules/@img package-lock.json && npm install --include=optional --cpu=x64 --os=linux --libc=glibc sharp@${sharpVersion}`,
             ];
           },
         },
