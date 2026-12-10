@@ -19,6 +19,7 @@ import {
   Distribution,
   FunctionRuntime,
   IDistribution,
+  ResponseHeadersPolicy,
 } from "aws-cdk-lib/aws-cloudfront";
 import { HttpOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
 import { Certificate, ICertificate } from "aws-cdk-lib/aws-certificatemanager";
@@ -42,6 +43,7 @@ export interface ApiGatewayArchitectureProps extends BackEndProps {
 
 export class ApiGatewayArchitecture {
   public readonly imageHandlerCloudFrontDistribution: Distribution;
+  public readonly imageResponseHeadersPolicy: ResponseHeadersPolicy;
   constructor(scope: BackEnd, props: ApiGatewayArchitectureProps) {
     const apiGatewayRestApi = RestApi.fromRestApiId(
       scope,
@@ -72,6 +74,22 @@ export class ApiGatewayArchitecture {
     });
     Aspects.of(requestModifierFunction).add(new ConditionAspect(props.conditions.disableS3ObjectLambdaCondition));
 
+    // Grano customization: an SVG opened directly on the image domain must not run its scripts.
+    // Browsers ignore this CSP when an image is shown with <img>, so raster images are not affected.
+    this.imageResponseHeadersPolicy = new ResponseHeadersPolicy(scope, "ImageResponseHeadersPolicy", {
+      comment: "Sandbox SVGs opened directly on the image handler domain",
+      securityHeadersBehavior: {
+        contentSecurityPolicy: {
+          contentSecurityPolicy: "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+          override: true,
+        },
+        contentTypeOptions: { override: true },
+      },
+    });
+    Aspects.of(this.imageResponseHeadersPolicy).add(
+      new ConditionAspect(props.conditions.disableS3ObjectLambdaCondition)
+    );
+
     // Grano customization: support custom domain via CDK context
     const customDomain = scope.node.tryGetContext("customDomain") as string | undefined;
     const certificateArn = scope.node.tryGetContext("certificateArn") as string | undefined;
@@ -88,6 +106,7 @@ export class ApiGatewayArchitecture {
         viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         originRequestPolicy: props.originRequestPolicy,
         cachePolicy: props.cachePolicy,
+        responseHeadersPolicy: this.imageResponseHeadersPolicy,
         functionAssociations: [
           {
             function: requestModifierFunction,

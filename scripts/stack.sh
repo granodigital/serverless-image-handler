@@ -59,6 +59,9 @@ fi
 echo "Certificate is valid (status: $CERT_STATUS)"
 
 SOURCE_BUCKETS="images-granoshop,images-mygrano-dev,images-mygrano-stg"
+# Buckets whose SVGs CloudFront serves straight from S3, without a signature. SVGs in other buckets
+# go through the image handler Lambda, which requires a signed URL.
+SVG_SOURCE_BUCKETS="images-granoshop"
 
 EXTRA_ARGS=""
 if [ "$ACTION" = "diff" ]; then
@@ -70,7 +73,7 @@ overrideWarningsEnabled=false npx cdk "$ACTION" v7-Stack \
 	$EXTRA_ARGS \
 	--no-execute \
 	--profile "$AWS_PROFILE" \
-	--context sourceBuckets="$SOURCE_BUCKETS" \
+	--context svgSourceBuckets="$SVG_SOURCE_BUCKETS" \
 	--context customDomain="thumb.mygrano.fi" \
 	--context certificateArn="$CERTIFICATE_ARN" \
 	--parameters SourceBucketsParameter="$SOURCE_BUCKETS" \

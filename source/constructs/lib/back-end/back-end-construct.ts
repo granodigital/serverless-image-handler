@@ -14,9 +14,10 @@ import {
   OriginRequestHeaderBehavior,
   OriginRequestPolicy,
   OriginRequestQueryStringBehavior,
+  ResponseHeadersPolicy,
   ViewerProtocolPolicy,
 } from "aws-cdk-lib/aws-cloudfront";
-import { S3Origin } from "aws-cdk-lib/aws-cloudfront-origins";
+import { S3BucketOrigin } from "aws-cdk-lib/aws-cloudfront-origins";
 import { Policy, PolicyStatement, Role, ServicePrincipal } from "aws-cdk-lib/aws-iam";
 import { Conditions } from "../common-resources/common-resources-construct";
 import { Runtime } from "aws-cdk-lib/aws-lambda";
@@ -310,11 +311,14 @@ export class BackEnd extends Construct {
     Aspects.of(operationalInsightsDashboard).add(new ConditionAspect(props.deployCloudWatchDashboard));
 
     // Grano customization: serve SVG files directly from S3 via CloudFront, bypassing Lambda
-    this.addSvgCacheBehavior(apiGatewayArchitecture.imageHandlerCloudFrontDistribution);
+    this.addSvgCacheBehavior(
+      apiGatewayArchitecture.imageHandlerCloudFrontDistribution,
+      apiGatewayArchitecture.imageResponseHeadersPolicy
+    );
   }
 
-  private addSvgCacheBehavior(distribution: Distribution): void {
-    const sourceBuckets = (this.node.getContext("sourceBuckets") as string)
+  private addSvgCacheBehavior(distribution: Distribution, responseHeadersPolicy: ResponseHeadersPolicy): void {
+    const sourceBuckets = (this.node.getContext("svgSourceBuckets") as string)
       .split(",")
       .map((bucketName) => Bucket.fromBucketName(this, `SourceBucket-${bucketName.trim()}`, bucketName.trim()));
 
@@ -328,10 +332,13 @@ export class BackEnd extends Construct {
       runtime: FunctionRuntime.JS_2_0,
     });
 
-    // Add a cache behavior to allow direct access to svg files from all the buckets.
+    // Add a cache behavior to allow direct access to svg files from each SVG source bucket.
     sourceBuckets.forEach((bucket) => {
-      distribution.addBehavior(`${bucket.bucketName}/*.svg`, new S3Origin(bucket), {
+      // The bucket policy is managed outside this stack, so keep the OAI it grants: withOriginAccessIdentity
+      // gives it the same logical ID that S3Origin did.
+      distribution.addBehavior(`${bucket.bucketName}/*.svg`, S3BucketOrigin.withOriginAccessIdentity(bucket), {
         viewerProtocolPolicy: ViewerProtocolPolicy.HTTPS_ONLY,
+        responseHeadersPolicy,
         functionAssociations: [{ function: removeBucketNameFunction, eventType: FunctionEventType.VIEWER_REQUEST }],
       });
     });
