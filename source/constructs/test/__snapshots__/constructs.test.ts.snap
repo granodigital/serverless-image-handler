@@ -1169,6 +1169,9 @@ function processQueryParams(querystring) {
                 },
               ],
               "PathPattern": "test-bucket-a/*.svg",
+              "ResponseHeadersPolicyId": {
+                "Ref": "BackEndImageResponseHeadersPolicyC8385CA0",
+              },
               "TargetOriginId": "TestStackBackEndImageHandlerCloudFrontApiGatewayLambdaCloudFrontToApiGatewayCloudFrontDistributionOrigin2D8E4F6F0",
               "ViewerProtocolPolicy": "https-only",
             },
@@ -1187,6 +1190,9 @@ function processQueryParams(querystring) {
                 },
               ],
               "PathPattern": "test-bucket-b/*.svg",
+              "ResponseHeadersPolicyId": {
+                "Ref": "BackEndImageResponseHeadersPolicyC8385CA0",
+              },
               "TargetOriginId": "TestStackBackEndImageHandlerCloudFrontApiGatewayLambdaCloudFrontToApiGatewayCloudFrontDistributionOrigin33F6C0310",
               "ViewerProtocolPolicy": "https-only",
             },
@@ -1236,6 +1242,9 @@ function processQueryParams(querystring) {
             ],
             "OriginRequestPolicyId": {
               "Ref": "BackEndOriginRequestPolicy771345D7",
+            },
+            "ResponseHeadersPolicyId": {
+              "Ref": "BackEndImageResponseHeadersPolicyC8385CA0",
             },
             "TargetOriginId": "TestStackBackEndImageHandlerCloudFrontApiGatewayLambdaCloudFrontToApiGatewayCloudFrontDistributionOrigin1A053AEB7",
             "ViewerProtocolPolicy": "redirect-to-https",
@@ -2519,6 +2528,25 @@ function processQueryParams(querystring) {
       },
       "Type": "AWS::Logs::LogGroup",
       "UpdateReplacePolicy": "Retain",
+    },
+    "BackEndImageResponseHeadersPolicyC8385CA0": {
+      "Condition": "CommonResourcesDisableS3ObjectLambdaCondition017AC33C",
+      "Properties": {
+        "ResponseHeadersPolicyConfig": {
+          "Comment": "Sandbox SVGs opened directly on the image handler domain",
+          "Name": "TestStackBackEndImageResponseHeadersPolicy67FEC2DA",
+          "SecurityHeadersConfig": {
+            "ContentSecurityPolicy": {
+              "ContentSecurityPolicy": "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; sandbox",
+              "Override": true,
+            },
+            "ContentTypeOptions": {
+              "Override": true,
+            },
+          },
+        },
+      },
+      "Type": "AWS::CloudFront::ResponseHeadersPolicy",
     },
     "BackEndObjectLambdaAccessPointBEE6B960": {
       "Condition": "CommonResourcesEnableS3ObjectLambdaConditionF2C07DCD",

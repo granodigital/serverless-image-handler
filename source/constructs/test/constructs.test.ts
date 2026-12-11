@@ -1,7 +1,9 @@
 // Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Template } from "aws-cdk-lib/assertions";
+import { readFileSync } from "fs";
+import * as path from "path";
+import { Match, Template } from "aws-cdk-lib/assertions";
 import { App } from "aws-cdk-lib";
 
 import { ServerlessImageHandlerStack } from "../lib/serverless-image-stack";
@@ -22,8 +24,8 @@ describe("ServerlessImageHandlerStack", () => {
         solutionId: "SO0023",
         solutionName: "dynamic-image-transformation-for-amazon-cloudfront",
         solutionVersion: "v7.0.1",
-        // Grano customization: the SVG cache behavior needs the source bucket list.
-        sourceBuckets: "test-bucket-a, test-bucket-b",
+        // Grano customization: the SVG cache behavior needs the SVG source bucket list.
+        svgSourceBuckets: "test-bucket-a, test-bucket-b",
         // Grano customization: the image distribution serves a custom domain.
         customDomain: TEST_CUSTOM_DOMAIN,
         certificateArn: TEST_CERTIFICATE_ARN,
@@ -146,6 +148,46 @@ describe("ServerlessImageHandlerStack", () => {
     }
   });
 
+  test("Grano customization: SVG and image handler responses send a sandboxing CSP and nosniff", () => {
+    const config = imageDistributionConfig();
+    const policies = template.findResources("AWS::CloudFront::ResponseHeadersPolicy");
+    const [policyId, ...otherPolicies] = Object.keys(policies).filter((id) =>
+      id.includes("ImageResponseHeadersPolicy")
+    );
+    expect(policyId).toBeDefined();
+    expect(otherPolicies).toHaveLength(0);
+
+    expect(policies[policyId].Properties.ResponseHeadersPolicyConfig.SecurityHeadersConfig).toEqual({
+      ContentSecurityPolicy: {
+        ContentSecurityPolicy: "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; sandbox",
+        Override: true,
+      },
+      ContentTypeOptions: { Override: true },
+    });
+
+    const behaviors = [config.DefaultCacheBehavior, ...(config.CacheBehaviors ?? [])];
+    expect(behaviors).toHaveLength(3);
+    for (const behavior of behaviors) {
+      expect(behavior.ResponseHeadersPolicyId).toEqual({ Ref: policyId });
+    }
+  });
+
+  test("Grano customization: image handler bundle has the sharp version from the lockfile", () => {
+    const imageHandlerDir = path.join(__dirname, "../../image-handler");
+    const lock = JSON.parse(readFileSync(path.join(imageHandlerDir, "package-lock.json"), "utf-8"));
+    const lockedVersion = lock.packages["node_modules/sharp"].version;
+
+    const functions = template.findResources("AWS::Lambda::Function", {
+      Properties: { Handler: "index.handler", Description: Match.stringLikeRegexp("Performs image edits") },
+    });
+    const [imageHandler, ...others] = Object.values(functions);
+    expect(others).toHaveLength(0);
+    const assetHash = imageHandler.Properties.Code.S3Key.replace(/\.zip$/, "");
+    const bundledSharp = path.join(app.outdir, `asset.${assetHash}`, "node_modules/sharp/package.json");
+
+    expect(JSON.parse(readFileSync(bundledSharp, "utf-8")).version).toBe(lockedVersion);
+  });
+
   test("All Lambda functions should use supported runtimes", () => {
     const lambdaFunctions = template.findResources("AWS::Lambda::Function");
     const functionNames = Object.keys(lambdaFunctions);
@@ -160,7 +202,8 @@ describe("ServerlessImageHandlerStack", () => {
 
   test("Demo UI distribution sends X-Frame-Options DENY from a per-stack, conditional policy", () => {
     const policies = template.findResources("AWS::CloudFront::ResponseHeadersPolicy");
-    const policyIds = Object.keys(policies);
+    // Grano customization: the image distribution has its own policy, see the test above.
+    const policyIds = Object.keys(policies).filter((id) => !id.includes("ImageResponseHeadersPolicy"));
     expect(policyIds).toHaveLength(1);
     const [policyId] = policyIds;
     const policy = policies[policyId];
