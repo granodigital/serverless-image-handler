@@ -159,7 +159,7 @@ describe("ServerlessImageHandlerStack", () => {
 
     expect(policies[policyId].Properties.ResponseHeadersPolicyConfig.SecurityHeadersConfig).toEqual({
       ContentSecurityPolicy: {
-        ContentSecurityPolicy: "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        ContentSecurityPolicy: "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; sandbox",
         Override: true,
       },
       ContentTypeOptions: { Override: true },

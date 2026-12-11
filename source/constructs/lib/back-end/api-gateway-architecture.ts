@@ -80,7 +80,8 @@ export class ApiGatewayArchitecture {
       comment: "Sandbox SVGs opened directly on the image handler domain",
       securityHeadersBehavior: {
         contentSecurityPolicy: {
-          contentSecurityPolicy: "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+          contentSecurityPolicy:
+            "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; sandbox",
           override: true,
         },
         contentTypeOptions: { override: true },
